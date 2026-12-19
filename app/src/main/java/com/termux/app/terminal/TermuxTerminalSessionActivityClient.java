@@ -114,11 +114,27 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
 
 
 
+    private final java.util.concurrent.atomic.AtomicBoolean mScreenUpdatePending = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final Runnable mScreenUpdateRunnable = new Runnable() {
+        @Override
+        public void run() {
+            mScreenUpdatePending.set(false);
+            com.termux.view.TerminalView view = mActivity.getTerminalView();
+            if (view != null) view.onScreenUpdated();
+        }
+    };
+
     @Override
     public void onTextChanged(@NonNull TerminalSession changedSession) {
-        if (!mActivity.isVisible()) return;
-
-        if (mActivity.getCurrentSession() == changedSession) mActivity.getTerminalView().onScreenUpdated();
+        if (mActivity.getCurrentSession() != changedSession) return;
+        // Redraw on the UI thread even if the activity is not currently marked visible
+        // (e.g. while using Termux as the HOME launcher), coalescing rapid updates so
+        // heavy terminal output cannot flood the main looper.
+        com.termux.view.TerminalView view = mActivity.getTerminalView();
+        if (view == null) return;
+        if (mScreenUpdatePending.compareAndSet(false, true)) {
+            view.post(mScreenUpdateRunnable);
+        }
     }
 
     @Override
